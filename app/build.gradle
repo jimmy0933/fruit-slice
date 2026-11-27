@@ -11,10 +11,12 @@ android {
     }
     signingConfigs {
         release {
-            storeFile file('../release.keystore')
-            storePassword 'fruitslice'
-            keyAlias 'fruitslice'
-            keyPassword 'fruitslice'
+            // CI 有設 secrets 時用自己的 key，否則退回 repo 內的 release.keystore
+            def ks = System.getenv('KEYSTORE_FILE')
+            storeFile ks ? file(ks) : file('../release.keystore')
+            storePassword ks ? System.getenv('KEYSTORE_PASSWORD') : 'fruitslice'
+            keyAlias ks ? System.getenv('KEY_ALIAS') : 'fruitslice'
+            keyPassword ks ? System.getenv('KEY_PASSWORD') : 'fruitslice'
         }
     }
     buildTypes {
