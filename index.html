@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>切水果</title>
+<style>
+  html,body{margin:0;height:100%;overflow:hidden;background:#12304a;touch-action:none;
+    -webkit-user-select:none;user-select:none;font-family:system-ui,sans-serif}
+  canvas{display:block;width:100vw;height:100vh}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+let W, H, DPR;
+function resize(){
+  DPR = window.devicePixelRatio || 1;
+  W = innerWidth; H = innerHeight;
+  cv.width = W*DPR; cv.height = H*DPR;
+  ctx.setTransform(DPR,0,0,DPR,0,0);
+}
+addEventListener('resize', resize); resize();
+
+const FRUITS = ['🍎','🍊','🍋','🍉','🍇','🍓','🍑','🍍','🍌','🥝','🍐','🍒'];
+let state = 'menu';            // menu | play | over
+let fruits, halves, particles, trail, score, lives, t, spawnTimer;
+let best = +localStorage.getItem('fruitBest') || 0;
+
+function reset(){
+  fruits=[]; halves=[]; particles=[]; trail=[];
+  score=0; lives=3; t=0; spawnTimer=0.5;
+  state='play';
+}
+
+// 難度：隨時間增加 —— 掉落越快、出現越頻繁、一次掉越多
+const level   = () => 1 + t/20;                       // 約每 20 秒升一級
+const fallSpd = () => (140 + t*6) * Math.min(W,H)/600 // px/s
+const interval= () => Math.max(0.3, 1.6 - t*0.025);   // 秒
+const batch   = () => 1 + Math.floor(Math.random()*(1 + t/25)); // 一次最多幾顆
+
+function spawn(){
+  const n = batch();
+  for(let i=0;i<n;i++){
+    const r = Math.min(W,H)*0.07 + Math.random()*10;
+    fruits.push({
+      x: r + Math.random()*(W-2*r), y: -r - i*r*1.5,
+      vx: (Math.random()-.5)*60, vy: fallSpd()*(0.8+Math.random()*0.5),
+      r, rot: Math.random()*6, vr:(Math.random()-.5)*3,
+      e: FRUITS[Math.floor(Math.random()*FRUITS.length)]
+    });
+  }
+}
+
+function drawEmoji(e, r, clip){
+  ctx.font = `${r*2}px serif`;
+  ctx.textAlign='center'; ctx.textBaseline='middle';
+  ctx.fillText(e,0,r*0.08);
+}
+
+function sliceFruit(f, ang){
+  score++;
+  for(const s of [-1,1]){
+    halves.push({x:f.x,y:f.y,r:f.r,e:f.e,rot:f.rot,vr:s*2,
+      vx:f.vx+Math.cos(ang+Math.PI/2)*s*120, vy:f.vy*0.3-60, side:s, ang});
+  }
+  for(let i=0;i<14;i++){
+    const a=Math.random()*6.28, v=80+Math.random()*220;
+    particles.push({x:f.x,y:f.y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,life:.6,r:2+Math.random()*4});
+  }
+}
+
+// 線段 (a→b) 與圓是否相交
+function hit(ax,ay,bx,by,cx,cy,r){
+  const dx=bx-ax, dy=by-ay, l2=dx*dx+dy*dy;
+  let u = l2 ? ((cx-ax)*dx+(cy-ay)*dy)/l2 : 0;
+  u = Math.max(0,Math.min(1,u));
+  const px=ax+u*dx-cx, py=ay+u*dy-cy;
+  return px*px+py*py <= r*r;
+}
+
+let down=false;
+function pt(e){ return {x:e.clientX,y:e.clientY,t:performance.now()}; }
+cv.addEventListener('pointerdown',e=>{
+  e.preventDefault();
+  if(state!=='play'){ reset(); return; }
+  down=true; trail=[pt(e)];
+});
+cv.addEventListener('pointermove',e=>{
+  if(!down||state!=='play') return;
+  const p=pt(e), q=trail[trail.length-1];
+  trail.push(p);
+  for(const f of fruits){
+    if(!f.cut && hit(q.x,q.y,p.x,p.y,f.x,f.y,f.r)){
+      f.cut=true; sliceFruit(f, Math.atan2(p.y-q.y,p.x-q.x));
+    }
+  }
+  fruits = fruits.filter(f=>!f.cut);
+});
+addEventListener('pointerup',()=>{down=false});
+addEventListener('pointercancel',()=>{down=false});
+
+let last=performance.now();
+function frame(now){
+  const dt=Math.min(0.05,(now-last)/1000); last=now;
+  update(dt); draw();
+  requestAnimationFrame(frame);
+}
+
+function update(dt){
+  const g = 500;
+  for(const h of halves){ h.vy+=g*dt; h.x+=h.vx*dt; h.y+=h.vy*dt; h.rot+=h.vr*dt; }
+  halves = halves.filter(h=>h.y<H+h.r*2);
+  for(const p of particles){ p.vy+=g*dt; p.x+=p.vx*dt; p.y+=p.vy*dt; p.life-=dt; }
+  particles = particles.filter(p=>p.life>0);
+  const now=performance.now();
+  trail = trail.filter(p=>now-p.t<180);
+
+  if(state!=='play') return;
+  t+=dt;
+  spawnTimer-=dt;
+  if(spawnTimer<=0){ spawn(); spawnTimer=interval()*(0.7+Math.random()*0.6); }
+  for(const f of fruits){ f.x+=f.vx*dt; f.y+=f.vy*dt; f.rot+=f.vr*dt;
+    if(f.x<f.r||f.x>W-f.r) f.vx*=-1; }
+  const missed = fruits.filter(f=>f.y-f.r>H);
+  if(missed.length){
+    lives-=missed.length;
+    fruits = fruits.filter(f=>f.y-f.r<=H);
+    if(lives<=0){
+      lives=0; state='over';
+      if(score>best){ best=score; try{localStorage.setItem('fruitBest',best)}catch(e){} }
+    }
+  }
+}
+
+function draw(){
+  const g=ctx.createLinearGradient(0,0,0,H);
+  g.addColorStop(0,'#1d6fa5'); g.addColorStop(1,'#12304a');
+  ctx.fillStyle=g; ctx.fillRect(0,0,W,H);
+
+  for(const f of fruits){
+    ctx.save(); ctx.translate(f.x,f.y); ctx.rotate(f.rot); drawEmoji(f.e,f.r); ctx.restore();
+  }
+  for(const h of halves){
+    ctx.save(); ctx.translate(h.x,h.y); ctx.rotate(h.rot);
+    ctx.beginPath(); // 切一半
+    if(h.side<0) ctx.rect(-h.r*2,-h.r*2,h.r*2,h.r*4); else ctx.rect(0,-h.r*2,h.r*2,h.r*4);
+    ctx.clip(); drawEmoji(h.e,h.r); ctx.restore();
+  }
+  ctx.fillStyle='#ffd9';
+  for(const p of particles){ ctx.globalAlpha=Math.max(0,p.life/.6);
+    ctx.beginPath(); ctx.arc(p.x,p.y,p.r,0,6.28); ctx.fill(); }
+  ctx.globalAlpha=1;
+
+  // 刀光
+  if(trail.length>1){
+    const now=performance.now();
+    ctx.lineCap='round';
+    for(let i=1;i<trail.length;i++){
+      const a=trail[i-1], b=trail[i], k=1-(now-b.t)/180;
+      ctx.strokeStyle=`rgba(255,255,255,${Math.max(0,k)})`;
+      ctx.lineWidth=2+8*Math.max(0,k);
+      ctx.beginPath(); ctx.moveTo(a.x,a.y); ctx.lineTo(b.x,b.y); ctx.stroke();
+    }
+  }
+
+  // HUD
+  ctx.fillStyle='#fff'; ctx.textBaseline='top'; ctx.textAlign='left';
+  ctx.font='bold 32px system-ui'; ctx.fillText('分數 '+score,16,12);
+  ctx.font='16px system-ui'; ctx.fillStyle='#cde'; ctx.fillText('最高 '+best,16,52);
+  if(state==='play'){ ctx.textAlign='right'; ctx.font='28px serif'; ctx.fillStyle='#fff';
+    ctx.fillText('❤️'.repeat(lives),W-16,14);
+    ctx.font='14px system-ui'; ctx.fillStyle='#cde'; ctx.fillText('Lv '+Math.floor(level()),W-16,52); }
+
+  if(state!=='play'){
+    ctx.fillStyle='rgba(0,0,0,.5)'; ctx.fillRect(0,0,W,H);
+    ctx.fillStyle='#fff'; ctx.textAlign='center'; ctx.textBaseline='middle';
+    ctx.font='bold 48px system-ui';
+    ctx.fillText(state==='menu'?'🍉 切水果':'遊戲結束',W/2,H/2-50);
+    ctx.font='24px system-ui';
+    if(state==='over') ctx.fillText(`得分 ${score}　最高 ${best}`,W/2,H/2+5);
+    ctx.fillText('用手指滑過水果來切開它',W/2,H/2+(state==='over'?45:10));
+    ctx.fillText('點一下開始',W/2,H/2+(state==='over'?85:50));
+  }
+}
+reset(); state='menu';
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
