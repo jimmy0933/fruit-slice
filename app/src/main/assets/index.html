@@ -20,6 +20,58 @@ function resize(){
   W = innerWidth; H = innerHeight;
   cv.width = W*DPR; cv.height = H*DPR;
   ctx.setTransform(DPR,0,0,DPR,0,0);
+  buildBG();
+}
+// ---------- 背景：天空 + 太陽 + 遠山 + 草地（預先畫好，之後只畫雲） ----------
+let bgCv=document.createElement('canvas'), clouds=[];
+function buildBG(){
+  bgCv.width=W*DPR; bgCv.height=H*DPR;
+  const b=bgCv.getContext('2d'); b.setTransform(DPR,0,0,DPR,0,0);
+  const sky=b.createLinearGradient(0,0,0,H);
+  sky.addColorStop(0,'#1e5fb4'); sky.addColorStop(.45,'#5aaef0');
+  sky.addColorStop(.8,'#bfe6ff'); sky.addColorStop(1,'#ffe9b8');
+  b.fillStyle=sky; b.fillRect(0,0,W,H);
+  // 太陽光暈
+  const sx=W*.8, sy=H*.16, sr=Math.min(W,H)*.09;
+  let g=b.createRadialGradient(sx,sy,sr*.3,sx,sy,sr*5);
+  g.addColorStop(0,'rgba(255,245,200,.9)'); g.addColorStop(.25,'rgba(255,230,150,.35)'); g.addColorStop(1,'rgba(255,230,150,0)');
+  b.fillStyle=g; b.fillRect(0,0,W,H);
+  b.fillStyle='#fff6c9'; b.beginPath(); b.arc(sx,sy,sr,0,6.28); b.fill();
+  // 光線
+  b.save(); b.translate(sx,sy); b.globalAlpha=.07; b.fillStyle='#fff';
+  for(let i=0;i<10;i++){ b.rotate(6.28/10); b.beginPath(); b.moveTo(0,0); b.lineTo(H*1.2,-sr*.9); b.lineTo(H*1.2,sr*.9); b.fill(); }
+  b.restore();
+  // 遠山（三層）
+  const layers=[['#7fb2d8',.80,.05],['#4f9a8e',.86,.06],['#2f7d4f',.92,.05]];
+  layers.forEach(([c,y0,amp],li)=>{
+    b.fillStyle=c; b.beginPath(); b.moveTo(0,H);
+    for(let x=0;x<=W+10;x+=10){
+      const y=H*y0 - Math.sin(x/W*(3+li*1.5)+li*2)*H*amp - Math.sin(x/W*9+li)*H*amp*.3;
+      b.lineTo(x,y);
+    }
+    b.lineTo(W,H); b.closePath(); b.fill();
+  });
+  // 草地
+  const gr=b.createLinearGradient(0,H*.95,0,H);
+  gr.addColorStop(0,'#3fae4a'); gr.addColorStop(1,'#1f6f35');
+  b.fillStyle=gr; b.fillRect(0,H*.965,W,H*.04);
+  b.fillStyle='#57c95f';
+  for(let x=0;x<W;x+=14){ b.beginPath(); b.moveTo(x,H*.965); b.lineTo(x+4,H*.965-8-(x*7%6)); b.lineTo(x+8,H*.965); b.fill(); }
+  // 雲
+  clouds=[];
+  for(let i=0;i<6;i++) clouds.push({x:Math.random()*W,y:H*(.05+Math.random()*.5),s:.6+Math.random()*.9,v:6+Math.random()*14});
+}
+function drawClouds(dt){
+  ctx.fillStyle='rgba(255,255,255,.85)';
+  for(const c of clouds){
+    c.x+=c.v*dt; if(c.x>W+140*c.s) c.x=-140*c.s;
+    const r=22*c.s; ctx.globalAlpha=.55+c.s*.25;
+    ctx.beginPath();
+    ctx.arc(c.x,c.y,r,0,6.28); ctx.arc(c.x+r*1.1,c.y-r*.5,r*1.2,0,6.28);
+    ctx.arc(c.x+r*2.3,c.y,r*1.05,0,6.28); ctx.arc(c.x+r*1.2,c.y+r*.35,r*1.1,0,6.28);
+    ctx.fill();
+  }
+  ctx.globalAlpha=1;
 }
 addEventListener('resize', resize); resize();
 
@@ -201,9 +253,8 @@ function update(dt){
 }
 
 function draw(){
-  const g=ctx.createLinearGradient(0,0,0,H);
-  g.addColorStop(0,'#1d6fa5'); g.addColorStop(1,'#12304a');
-  ctx.fillStyle=g; ctx.fillRect(0,0,W,H);
+  ctx.drawImage(bgCv,0,0,W,H);
+  drawClouds(1/60);
 
   ctx.save();
   if(shake>.3) ctx.translate((Math.random()-.5)*shake,(Math.random()-.5)*shake);
@@ -272,15 +323,17 @@ function draw(){
     ctx.fillStyle=g2; ctx.fillRect(0,0,W,H); }
 
   // HUD
+  ctx.shadowColor='rgba(0,30,70,.8)'; ctx.shadowBlur=6;
   ctx.fillStyle='#fff'; ctx.textBaseline='top'; ctx.textAlign='left';
   ctx.font='bold 32px system-ui'; ctx.fillText('分數 '+score,16,12);
-  ctx.font='16px system-ui'; ctx.fillStyle='#cde'; ctx.fillText('最高 '+best,16,52);
+  ctx.font='16px system-ui'; ctx.fillStyle='#fff'; ctx.fillText('最高 '+best,16,52);
   if(state==='play'){ ctx.textAlign='right'; ctx.font='28px serif'; ctx.fillStyle='#fff';
     ctx.fillText('❤️'.repeat(lives),W-16,14);
-    ctx.font='14px system-ui'; ctx.fillStyle='#cde'; ctx.fillText('Lv '+Math.floor(level()),W-16,52); }
+    ctx.font='14px system-ui'; ctx.fillStyle='#fff'; ctx.fillText('Lv '+Math.floor(level()),W-16,52); }
 
+  ctx.shadowBlur=0;
   if(state!=='play'){
-    ctx.fillStyle='rgba(0,0,0,.5)'; ctx.fillRect(0,0,W,H);
+    ctx.fillStyle='rgba(0,20,50,.55)'; ctx.fillRect(0,0,W,H);
     ctx.fillStyle='#fff'; ctx.textAlign='center'; ctx.textBaseline='middle';
     ctx.font='bold 48px system-ui';
     ctx.fillText(state==='menu'?'🍉 切水果':'遊戲結束',W/2,H/2-50);
