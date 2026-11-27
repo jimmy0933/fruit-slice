@@ -22,47 +22,95 @@ function resize(){
   ctx.setTransform(DPR,0,0,DPR,0,0);
   buildBG();
 }
-// ---------- 背景：天空 + 太陽 + 遠山 + 草地（預先畫好，之後只畫雲） ----------
-let bgCv=document.createElement('canvas'), clouds=[];
+// ---------- 背景：多種主題，每次開始遊戲隨機換 ----------
+let bgCv=document.createElement('canvas'), clouds=[], extras=[], theme=null, themeIdx=-1;
+const THEMES=[
+ {name:'白天', sky:['#1e5fb4','#5aaef0','#bfe6ff','#ffe9b8'], orb:{x:.8,y:.16,c:'#fff6c9',glow:'255,230,150',rays:true},
+  hills:['#7fb2d8','#4f9a8e','#2f7d4f'], ground:['#3fae4a','#1f6f35'], blade:'#57c95f', cloud:'255,255,255', clouds:6},
+ {name:'夕陽', sky:['#3a2a6b','#c2527a','#ff9a56','#ffd98a'], orb:{x:.3,y:.62,c:'#fff0b0',glow:'255,170,90',rays:true},
+  hills:['#8a4a7a','#5e3566','#2e1f48'], ground:['#4a3a60','#241a38'], blade:'#6b4d86', cloud:'255,190,170', clouds:5},
+ {name:'夜晚', sky:['#050a24','#10205a','#27407f','#4a6aa8'], orb:{x:.78,y:.15,c:'#f4f1dc',glow:'200,215,255',moon:true},
+  hills:['#223a73','#16295a','#0d1b3d'], ground:['#1c3b3a','#0a1c1f'], blade:'#2e6b50', cloud:'120,140,200', clouds:3, stars:70, fireflies:true},
+ {name:'雪地', sky:['#5d8fc9','#9cc4ec','#d8ecfa','#f4fbff'], orb:{x:.2,y:.14,c:'#ffffff',glow:'255,255,255'},
+  hills:['#c3d9ee','#a9c6e0','#8fb1d2'], ground:['#f4fbff','#cfe4f3'], blade:'#ffffff', cloud:'255,255,255', clouds:5, snow:true},
+ {name:'海灘', sky:['#0f8fd0','#4cc3ee','#a8e8f6','#fff1c7'], orb:{x:.82,y:.14,c:'#fff6c9',glow:'255,235,150',rays:true},
+  hills:['#35b6d6','#1f93c0','#157aa8'], ground:['#f3d9a0','#d9b878'], blade:'#ffe9b0', cloud:'255,255,255', clouds:4, sea:true},
+ {name:'糖果', sky:['#ff9fd0','#ffc2e3','#ffe3f2','#fff4c7'], orb:{x:.78,y:.16,c:'#fff3a8',glow:'255,240,160'},
+  hills:['#ffb5dd','#c9a6ff','#8fd3ff'], ground:['#9be6a8','#5fc9a0'], blade:'#fff', cloud:'255,255,255', clouds:6, sprinkles:true},
+ {name:'森林', sky:['#2b7a63','#69b98b','#b8e3b4','#f3f7c1'], orb:{x:.7,y:.12,c:'#fffbd0',glow:'255,250,170',rays:true},
+  hills:['#4f9a6a','#2f7a4f','#1c5538'], ground:['#2d8a4a','#144d2b'], blade:'#4fbf5a', cloud:'255,255,255', clouds:3, trees:true, fireflies:true},
+ {name:'火星', sky:['#2a0f1a','#7a2c22','#d5663a','#ffb36b'], orb:{x:.25,y:.2,c:'#ffd9a8',glow:'255,170,110'},
+  hills:['#a8452c','#7d2f22','#4a1a16'], ground:['#6a2a1d','#2e100c'], blade:'#b45a3a', cloud:'255,160,120', clouds:2, stars:40},
+];
+function pickTheme(){
+  let i; do{ i=Math.floor(Math.random()*THEMES.length); }while(i===themeIdx && THEMES.length>1);
+  themeIdx=i; theme=THEMES[i]; buildBG();
+}
 function buildBG(){
+  if(!theme) theme=THEMES[0];
+  const T=theme;
   bgCv.width=W*DPR; bgCv.height=H*DPR;
   const b=bgCv.getContext('2d'); b.setTransform(DPR,0,0,DPR,0,0);
   const sky=b.createLinearGradient(0,0,0,H);
-  sky.addColorStop(0,'#1e5fb4'); sky.addColorStop(.45,'#5aaef0');
-  sky.addColorStop(.8,'#bfe6ff'); sky.addColorStop(1,'#ffe9b8');
+  sky.addColorStop(0,T.sky[0]); sky.addColorStop(.45,T.sky[1]); sky.addColorStop(.8,T.sky[2]); sky.addColorStop(1,T.sky[3]);
   b.fillStyle=sky; b.fillRect(0,0,W,H);
-  // 太陽光暈
-  const sx=W*.8, sy=H*.16, sr=Math.min(W,H)*.09;
+  // 星星
+  if(T.stars){ for(let i=0;i<T.stars;i++){ b.globalAlpha=.4+Math.random()*.6; b.fillStyle='#fff';
+      const r=Math.random()*1.6+.3; b.beginPath(); b.arc(Math.random()*W,Math.random()*H*.6,r,0,6.28); b.fill(); } b.globalAlpha=1; }
+  // 太陽 / 月亮
+  const o=T.orb, sx=W*o.x, sy=H*o.y, sr=Math.min(W,H)*.09;
   let g=b.createRadialGradient(sx,sy,sr*.3,sx,sy,sr*5);
-  g.addColorStop(0,'rgba(255,245,200,.9)'); g.addColorStop(.25,'rgba(255,230,150,.35)'); g.addColorStop(1,'rgba(255,230,150,0)');
+  g.addColorStop(0,`rgba(${o.glow},.9)`); g.addColorStop(.25,`rgba(${o.glow},.35)`); g.addColorStop(1,`rgba(${o.glow},0)`);
   b.fillStyle=g; b.fillRect(0,0,W,H);
-  b.fillStyle='#fff6c9'; b.beginPath(); b.arc(sx,sy,sr,0,6.28); b.fill();
-  // 光線
-  b.save(); b.translate(sx,sy); b.globalAlpha=.07; b.fillStyle='#fff';
-  for(let i=0;i<10;i++){ b.rotate(6.28/10); b.beginPath(); b.moveTo(0,0); b.lineTo(H*1.2,-sr*.9); b.lineTo(H*1.2,sr*.9); b.fill(); }
-  b.restore();
-  // 遠山（三層）
-  const layers=[['#7fb2d8',.80,.05],['#4f9a8e',.86,.06],['#2f7d4f',.92,.05]];
-  layers.forEach(([c,y0,amp],li)=>{
+  b.fillStyle=o.c; b.beginPath(); b.arc(sx,sy,sr,0,6.28); b.fill();
+  if(o.moon){ b.fillStyle='rgba(120,130,170,.35)';
+    [[-.3,-.2,.22],[.25,.1,.16],[-.1,.4,.12]].forEach(([x,y,r])=>{ b.beginPath(); b.arc(sx+x*sr,sy+y*sr,r*sr,0,6.28); b.fill(); }); }
+  if(o.rays){ b.save(); b.translate(sx,sy); b.globalAlpha=.07; b.fillStyle='#fff';
+    for(let i=0;i<10;i++){ b.rotate(6.28/10); b.beginPath(); b.moveTo(0,0); b.lineTo(H*1.2,-sr*.9); b.lineTo(H*1.2,sr*.9); b.fill(); }
+    b.restore(); }
+  // 遠山 / 海浪
+  T.hills.forEach((c,li)=>{
+    const y0=[.80,.86,.92][li], amp=T.sea?.012:[.05,.06,.05][li];
     b.fillStyle=c; b.beginPath(); b.moveTo(0,H);
     for(let x=0;x<=W+10;x+=10){
-      const y=H*y0 - Math.sin(x/W*(3+li*1.5)+li*2)*H*amp - Math.sin(x/W*9+li)*H*amp*.3;
+      const y=H*y0 - Math.sin(x/W*(T.sea?10+li*4:3+li*1.5)+li*2)*H*amp - Math.sin(x/W*9+li)*H*amp*.3;
       b.lineTo(x,y);
     }
     b.lineTo(W,H); b.closePath(); b.fill();
   });
-  // 草地
+  // 樹（森林）
+  if(T.trees){ for(let x=-10;x<W+20;x+=26+Math.random()*18){ const h=H*(.1+Math.random()*.08), by=H*.965;
+      b.fillStyle='#164a2c'; b.beginPath(); b.moveTo(x,by-h); b.lineTo(x-16,by); b.lineTo(x+16,by); b.fill();
+      b.beginPath(); b.moveTo(x,by-h*1.25); b.lineTo(x-12,by-h*.5); b.lineTo(x+12,by-h*.5); b.fill(); } }
+  // 地面
   const gr=b.createLinearGradient(0,H*.95,0,H);
-  gr.addColorStop(0,'#3fae4a'); gr.addColorStop(1,'#1f6f35');
+  gr.addColorStop(0,T.ground[0]); gr.addColorStop(1,T.ground[1]);
   b.fillStyle=gr; b.fillRect(0,H*.965,W,H*.04);
-  b.fillStyle='#57c95f';
+  b.fillStyle=T.blade;
   for(let x=0;x<W;x+=14){ b.beginPath(); b.moveTo(x,H*.965); b.lineTo(x+4,H*.965-8-(x*7%6)); b.lineTo(x+8,H*.965); b.fill(); }
+  // 糖果點點
+  if(T.sprinkles){ const cols=['#ff5fa2','#ffd23f','#5fd1ff','#9b6bff','#6be3a0'];
+    for(let i=0;i<46;i++){ b.save(); b.translate(Math.random()*W,H*(.8+Math.random()*.19)); b.rotate(Math.random()*3);
+      b.fillStyle=cols[i%5]; b.fillRect(-5,-1.5,10,3); b.restore(); } }
   // 雲
   clouds=[];
-  for(let i=0;i<6;i++) clouds.push({x:Math.random()*W,y:H*(.05+Math.random()*.5),s:.6+Math.random()*.9,v:6+Math.random()*14});
+  for(let i=0;i<T.clouds;i++) clouds.push({x:Math.random()*W,y:H*(.05+Math.random()*.5),s:.6+Math.random()*.9,v:6+Math.random()*14});
+  // 動態點綴：雪 / 螢火蟲
+  extras=[];
+  if(T.snow) for(let i=0;i<70;i++) extras.push({k:'snow',x:Math.random()*W,y:Math.random()*H,r:1+Math.random()*2.5,v:20+Math.random()*40,ph:Math.random()*6});
+  if(T.fireflies) for(let i=0;i<22;i++) extras.push({k:'fly',x:Math.random()*W,y:H*(.5+Math.random()*.45),r:1.5+Math.random()*1.5,ph:Math.random()*6});
 }
+let bgT=0;
 function drawClouds(dt){
-  ctx.fillStyle='rgba(255,255,255,.85)';
+  bgT+=dt;
+  for(const e of extras){
+    if(e.k==='snow'){ e.y+=e.v*dt; e.x+=Math.sin(bgT+e.ph)*12*dt; if(e.y>H){e.y=-5;e.x=Math.random()*W;}
+      ctx.fillStyle='rgba(255,255,255,.85)'; ctx.beginPath(); ctx.arc(e.x,e.y,e.r,0,6.28); ctx.fill(); }
+    else { const a=.3+.7*Math.abs(Math.sin(bgT*1.3+e.ph));
+      ctx.fillStyle=`rgba(255,250,150,${a})`; ctx.shadowColor='#ffee66'; ctx.shadowBlur=10;
+      ctx.beginPath(); ctx.arc(e.x+Math.sin(bgT*.5+e.ph)*14,e.y+Math.cos(bgT*.7+e.ph)*8,e.r,0,6.28); ctx.fill(); ctx.shadowBlur=0; }
+  }
+  ctx.fillStyle=`rgba(${(theme||THEMES[0]).cloud},.85)`;
   for(const c of clouds){
     c.x+=c.v*dt; if(c.x>W+140*c.s) c.x=-140*c.s;
     const r=22*c.s; ctx.globalAlpha=.55+c.s*.25;
@@ -126,6 +174,7 @@ let best = +localStorage.getItem('fruitBest') || 0;
 function reset(){
   fruits=[]; halves=[]; particles=[]; trail=[];
   score=0; lives=3; t=0; spawnTimer=0.5;
+  pickTheme();
   rings=[]; flashes=[]; pops=[]; shake=0; missFlash=0; combo=0; comboT=0;
   state='play';
 }
