@@ -1,0 +1,26 @@
+plugins { id 'com.android.application' }
+android {
+    namespace 'com.jimmy.fruitslice'
+    compileSdk 34
+    defaultConfig {
+        applicationId 'com.jimmy.fruitslice'
+        minSdk 24
+        targetSdk 34
+        versionCode 1
+        versionName '1.0'
+    }
+    signingConfigs {
+        release {
+            storeFile file('../release.keystore')
+            storePassword 'fruitslice'
+            keyAlias 'fruitslice'
+            keyPassword 'fruitslice'
+        }
+    }
+    buildTypes {
+        release {
+            signingConfig signingConfigs.release
+            minifyEnabled false
+        }
+    }
+}

@@ -4,7 +4,7 @@
 開始時水果很少，隨著時間越掉越多、越掉越快。漏掉水果會扣命（3 條命）。
 
 ## 玩法
-直接用瀏覽器打開 `index.html`（手機、平板、電腦都可以），點一下開始。
+Android：到 GitHub Releases 下載 `FruitSlice.apk` 安裝。推到 master 會自動 build release APK。也可直接用瀏覽器開 `app/src/main/assets/index.html`。
 
 ## 難度
 - 掉落速度隨時間增加
